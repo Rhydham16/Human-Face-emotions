@@ -36,3 +36,9 @@ Files:-
 ## DrivePulse multimodal backend
 
 The optional multimodal backend and ESP32-S3 hub are documented in [BACKEND_README.md](BACKEND_README.md). They support simulation, live telemetry, synchronized recording, a frontend-facing REST/WebSocket API, and experimental Phase 2 scoring and ML training. See [AUDIT_REPORT.md](AUDIT_REPORT.md) for verified checks and remaining hardware validation. The original emotion recognition scripts remain unchanged.
+
+## DrivePulse website
+
+The React dashboard is in [`frontend/`](frontend/README.md), with a reference-inspired
+sidebar/card layout, an explicit browser demo mode, and a live backend connection.
+See its README for local startup, dependency approval requirements, and verification status.

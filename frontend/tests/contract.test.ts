@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseSnapshot,demoSnapshot,videoAvailable,hrvText,appendBounded,reconnectDelay} from '../src/contract.ts';
+test('parses the full live contract',()=>{const s=demoSnapshot(1000);assert.equal(parseSnapshot(JSON.stringify(s)).analysis.state,'calm');});
+test('accepts Phase 1 placeholder and nullable sensors',()=>{const s=demoSnapshot(1000);s.imu=null;s.polar=null;s.analysis={phase2_ready:false,score:null,state:'raw_collection_only'};assert.equal(parseSnapshot(JSON.stringify(s)).polar,null);});
+test('rejects malformed and incomplete snapshots',()=>{for(const data of ['no','{}','null'])assert.throws(()=>parseSnapshot(data));const s=demoSnapshot(1);s.analysis.score=101;assert.throws(()=>parseSnapshot(JSON.stringify(s)));});
+test('no RR is explained, never converted to zero',()=>{const s=demoSnapshot(1);assert.equal(hrvText(s),'HRV unavailable (no RR intervals)');assert.match(hrvText(s,false),/offline/);assert.match(hrvText(demoSnapshot(1,true)),/42.0 ms/);});
+test('simulation and stale camera use placeholder',()=>{const s=demoSnapshot(1);assert.equal(videoAvailable(s,true),false);s.health.simulation=false;s.vision.simulated=false;assert.equal(videoAvailable(s,true),true);s.health.vision_stale=true;assert.equal(videoAvailable(s,true),false);assert.equal(videoAvailable(s,false),false);});
+test('rolling data stays bounded at 300 points',()=>{let data:number[]=[];for(let i=0;i<1000;i++)data=appendBounded(data,i);assert.equal(data.length,300);assert.equal(data[0],700);});
+test('reconnect backoff is capped',()=>{assert.equal(reconnectDelay(0),1000);assert.equal(reconnectDelay(3),8000);assert.equal(reconnectDelay(20),30000);});
