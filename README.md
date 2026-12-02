@@ -31,3 +31,8 @@ Files:-
 2. emotion_recognition_cnn.py: This file contains the Python code for building and training the CNN.
 3. HaarcascadeclassifierCascadeClassifier.xml: The pre-trained Haar Cascade Classifier for detecting faces in images.
 4. model.h5: The pre-trained Keras model for emotion detection.
+
+
+## DrivePulse multimodal backend
+
+The optional multimodal backend and ESP32-S3 hub are documented in [BACKEND_README.md](BACKEND_README.md). They support simulation, live telemetry, synchronized recording, a frontend-facing REST/WebSocket API, and experimental Phase 2 scoring and ML training. See [AUDIT_REPORT.md](AUDIT_REPORT.md) for verified checks and remaining hardware validation. The original emotion recognition scripts remain unchanged.

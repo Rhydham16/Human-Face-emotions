@@ -13,3 +13,13 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# DrivePulse generated data/build output
+sessions/*
+!sessions/.gitkeep
+.pytest_cache/
+firmware/esp32_s3_hub/.pio/
+backend/models/*.joblib
+backend/models/*.metadata.json
+.coverage
+htmlcov/
