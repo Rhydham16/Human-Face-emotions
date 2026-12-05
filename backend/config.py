@@ -14,7 +14,12 @@ class Settings(BaseModel):
     buffer_seconds: float = Field(60, gt=0)
     stale_seconds: float = Field(3, gt=0)
     hrv_seconds: float = Field(60, gt=0)
-    transport: str = Field('serial', pattern='^(serial|udp|websocket)$')
+    transport: str = Field('ble', pattern='^(ble|serial|udp|websocket)$')
+    watch_side: str = Field('auto', pattern='^(auto|right|left)$')
+    watch_address: str = ''
+    polar_address: str = ''
+    watch_accel_unit: str = Field('unknown', pattern='^(unknown|mps2|g)$')
+    watch_gyro_unit: str = Field('unknown', pattern='^(unknown|radps|dps)$')
     serial_port: str = '/dev/ttyACM0'
     serial_baud: int = Field(115200, gt=0)
     udp_host: str = '0.0.0.0'

@@ -62,6 +62,9 @@ class Telemetry:
             try:
                 if self.settings.simulate:
                     await self.simulate()
+                elif self.settings.transport == 'ble':
+                    from .ble_sensors import BLESensors
+                    await BLESensors(self).run()
                 elif self.settings.transport == 'udp':
                     await self.udp()
                 elif self.settings.transport == 'websocket':

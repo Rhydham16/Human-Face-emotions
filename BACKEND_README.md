@@ -31,6 +31,40 @@ API docs: `http://127.0.0.1:8000/docs`. Synthetic IMU/HR/RR run at 25 Hz, with
 new RR events at roughly the heartbeat rate. Synthetic vision is explicitly marked
 and returns a neutral face. Simulation has no MJPEG image stream (`503`).
 
+### ESP32 watch + Polar Verity (default)
+
+```sh
+SIMULATE_HARDWARE=false TRANSPORT=ble python -m backend
+```
+
+Install `backend/requirements.txt` first (includes Bleak), enable Bluetooth on the
+computer, and turn on the watch and Polar's HR broadcasting. Existing firmware is
+used unchanged. Watch discovery accepts `ESP32 Watch Right`, `ESP32 Watch Left`,
+and `ESP32-Watch`, ignoring case and space/hyphen/underscore differences.
+Polar discovery accepts `Polar Verity` and names beginning with `Polar Verity `,
+including `Polar Verity Sense` with a device ID suffix. Only the watch provides IMU;
+only Polar provides heart rate. Each reconnects independently. `/health` exposes
+`telemetry.devices.watch` and `.polar` with selected name, address and errors.
+
+`WATCH_SIDE=right` or `left` selects that side; `auto` uses the first matching
+watch discovered. Set `WATCH_ADDRESS` / `POLAR_ADDRESS` to select an exact device
+(macOS Bluetooth UUID, MAC address on other platforms). One watch is used at a time.
+
+The watch adapter uses FFE1 notifications, based on the existing local ryde-sense
+watch protocol: 32-byte V2 (timestamp, sequence, role, six float32 axes, battery),
+28-byte timestamp + six floats, 24-byte six floats, or six/seven-value CSV.
+Binary fields are little endian. V2 uses m/s² and rad/s; gyroscope values are
+converted to the backend's deg/s. Legacy formats have no unit metadata: explicitly
+set `WATCH_ACCEL_UNIT=mps2` or `g` and `WATCH_GYRO_UNIT=radps` or `dps` to match
+installed firmware. Unknown units or unsupported packets report an error instead
+of inventing measurements. Acceleration-only packets cannot supply this six-axis
+pipeline. Actual installed firmware compatibility still requires a hardware check.
+
+Polar uses the standard 2A37 Heart Rate Measurement. Optional measured RR intervals
+are used when present; BPM is never converted into synthetic RR/HRV.
+References: [Bleak notifications](https://bleak.readthedocs.io/en/latest/api/client.html)
+and [Bluetooth Heart Rate Service](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/HRS_v1.0/out/en/index-en.html).
+
 Real USB, using the actual device path shown on your laptop:
 
 ```sh
@@ -71,7 +105,7 @@ not automatically loaded. Python callers can pass `Settings(...)` to `create_app
 | `BUFFER_SECONDS` | `60` | In-memory snapshot history |
 | `STALE_SECONDS` | `3` | Sensor age threshold |
 | `HRV_SECONDS` | `60` | RR arrival-time window |
-| `TRANSPORT` | `serial` | `serial`, `udp`, `websocket` |
+| `TRANSPORT` | `ble` | `ble`, `serial`, `udp`, `websocket` |
 | `SERIAL_PORT`, `SERIAL_BAUD` | `/dev/ttyACM0`, `115200` | Match firmware |
 | `UDP_HOST`, `UDP_PORT` | `0.0.0.0`, `8766` | UDP bind address |
 | `WEBSOCKET_URL` | `ws://192.168.1.50:81` | External telemetry source |

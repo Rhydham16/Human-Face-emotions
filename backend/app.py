@@ -62,7 +62,7 @@ def create_app(settings=None, analyzer=None):
     async def health():
         state = app.state.aggregator.snapshot()
         return dict(simulation=settings.simulate,camera=app.state.vision.status,
-            telemetry=dict(app.state.telemetry.status,connected=state['health']['esp_connected'],transport='simulation' if settings.simulate else settings.transport),
+            telemetry=dict(app.state.telemetry.status,connected=state['health']['esp_connected'] or state['health']['polar_connected'],transport='simulation' if settings.simulate else settings.transport),
             polar_connected=state['health']['polar_connected'],storage_error=app.state.storage.error,
             health=state['health'])
 
