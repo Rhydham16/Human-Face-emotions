@@ -1,0 +1,31 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# DrivePulse generated data/build output
+sessions/*
+!sessions/.gitkeep
+.pytest_cache/
+firmware/esp32_s3_hub/.pio/
+backend/models/*.joblib
+backend/models/*.metadata.json
+.coverage
+htmlcov/
+
+# Frontend dependencies, builds and local configuration
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local

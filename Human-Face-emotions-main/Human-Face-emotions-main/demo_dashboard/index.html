@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#232234" />
+  <title>DrivePulse · Demo Dashboard</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#cockpit" data-nav="cockpit">
+        <span class="brand-symbol" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12h5l3-8 4 16 3-8h5" />
+          </svg>
+        </span>
+        DrivePulse<span class="brand-dot">®</span>
+      </a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav aria-label="Primary navigation">
+        <button class="nav-item selected" data-view="cockpit">Live cockpit <span class="nav-live"></span></button>
+        <button class="nav-item" data-view="history">Trip history</button>
+        <button class="nav-item" data-view="settings">System settings</button>
+      </nav>
+      <div class="side-bottom">
+        <div class="side-promo">
+          <h3>Simulated<br />Demo Mode</h3>
+          <p>Connected directly to the Python FastAPI backend over REST &amp; WebSocket.</p>
+          <span class="tiny-tag">EXPERIMENTAL INSIGHTS</span>
+        </div>
+        <div class="profile">
+          <div class="avatar">DP</div>
+          <div>
+            <strong>DrivePulse Local</strong>
+            <small id="sidebar-mode">Connecting…</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">MULTIMODAL DRIVER TELEMETRY</p>
+          <h1 id="page-title">Welcome to your cockpit.</h1>
+          <p class="subtitle" id="page-subtitle">Real-time backend telemetry, experimental Phase 2 scoring, and synchronized session recording.</p>
+        </div>
+        <div class="header-actions">
+          <span class="pill lime" id="demo-banner">DEMO — simulated sensors</span>
+          <span class="pill muted" id="experimental-banner">Scores are experimental</span>
+        </div>
+      </header>
+
+      <section class="statusbar" aria-label="System health">
+        <span class="sensor off" id="health-ws"><i></i>Backend WS</span>
+        <span class="sensor off" id="health-vision"><i></i>Vision</span>
+        <span class="sensor off" id="health-imu"><i></i>ESP32 + IMU</span>
+        <span class="sensor off" id="health-polar"><i></i>Polar Sense</span>
+        <span class="sensor off" id="health-esp"><i></i>Telemetry Link</span>
+        <div class="status-spacer"></div>
+        <span class="pill lime" id="sim-pill" hidden>DEMO — simulated sensors</span>
+        <span class="model-badge" id="model-badge">Analyzer: …</span>
+        <button class="button secondary compact-btn" id="btn-reset-baseline" title="Reset adaptive baseline">Reset baseline</button>
+      </section>
+
+      <div class="message warning" id="error-banner" role="alert" hidden>
+        <span id="error-text"></span>
+        <button id="dismiss-error" aria-label="Dismiss error">✕</button>
+      </div>
+      <div class="message" id="notice-banner" role="status" hidden>
+        <span id="notice-text"></span>
+        <button id="dismiss-notice" aria-label="Dismiss notice">✕</button>
+      </div>
+
+      <!-- COCKPIT VIEW -->
+      <section id="view-cockpit">
+        <div class="section-title">
+          <h2>Live overview <span class="section-caption">Experimental Phase 2 &amp; sensor streams</span></h2>
+          <span class="live-label" id="live-status"><i id="live-dot"></i><span id="live-status-text">Connecting…</span></span>
+        </div>
+
+        <div class="overview-grid">
+          <!-- Rating Card -->
+          <section class="card rating-card">
+            <div class="card-heading">
+              <div>
+                <h3>Driver rating (experimental)</h3>
+                <p>Phase 2 composite score · not a clinical or fitness assessment</p>
+              </div>
+              <span class="pill muted" id="risk-pill">No data</span>
+            </div>
+
+            <div class="gauge">
+              <svg viewBox="0 0 220 150" aria-label="Driver score gauge">
+                <path d="M30 120a80 80 0 1 1 160 0" pathLength="100" stroke="#edeef1" />
+                <path id="gauge-arc" d="M30 120a80 80 0 1 1 160 0" pathLength="100" stroke="#c9f36c" stroke-dasharray="0 100" />
+              </svg>
+              <div>
+                <strong id="score-value">—</strong>
+                <span>out of 100 <b id="grade-value">—</b></span>
+              </div>
+            </div>
+
+            <div class="rating-state">
+              <strong id="driver-state">Waiting for signals</strong>
+              <p id="driver-state-sub">Experimental multimodal classification</p>
+            </div>
+
+            <div class="subscores">
+              <div>
+                <div class="subscore-row"><span>Emotional composure</span><b id="sub-emotional">Unavailable</b></div>
+                <div class="progress"><i id="bar-emotional" style="width:0%"></i></div>
+              </div>
+              <div>
+                <div class="subscore-row"><span>Physiological readiness</span><b id="sub-physiological">Unavailable</b></div>
+                <div class="progress"><i id="bar-physiological" style="width:0%"></i></div>
+              </div>
+              <div>
+                <div class="subscore-row"><span>Attention &amp; motion</span><b id="sub-attention">Unavailable</b></div>
+                <div class="progress"><i id="bar-attention" style="width:0%"></i></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Vision Card -->
+          <section class="card video-card">
+            <div class="card-heading">
+              <div>
+                <h3>Vision &amp; expression</h3>
+                <p id="vision-subtitle">Synthetic vision state</p>
+              </div>
+              <label class="overlay-toggle">
+                <input type="checkbox" id="overlay-toggle" checked />
+                Overlay
+              </label>
+            </div>
+
+            <div class="video-stage" id="video-stage">
+              <img id="video-img" alt="Live camera stream" hidden />
+              <div id="video-placeholder" class="video-placeholder">
+                <div class="camera-grid"></div>
+                <svg class="face-illustration" viewBox="0 0 240 220" aria-hidden="true">
+                  <path d="M72 92c0-48 96-48 96 0v35c0 55-96 55-96 0z M85 99h18 M139 99h18 M120 101v28h10 M99 145q22 12 43 0 M55 220q5-48 45-51 M185 220q-5-48-45-51" />
+                </svg>
+                <div class="face-reticle" id="face-reticle" hidden>
+                  <span id="reticle-label">Neutral</span>
+                </div>
+                <span class="video-placeholder-label" id="video-placeholder-label">SIMULATION · NO CAMERA FEED</span>
+              </div>
+              <span class="video-tag" id="face-detected-tag">No face signal</span>
+              <div class="video-footer">
+                <span>EXPRESSION <b id="dominant-emotion">Unavailable</b></span>
+                <span>CONFIDENCE <b id="emotion-confidence">—</b></span>
+              </div>
+            </div>
+
+            <div class="emotion-chart" id="emotion-chart"></div>
+          </section>
+
+          <!-- Heart & Motion Stack -->
+          <div class="signal-stack">
+            <section class="card biometric-card">
+              <div class="card-heading">
+                <div>
+                  <h3>Heart &amp; rhythm</h3>
+                  <p>Polar Verity Sense</p>
+                </div>
+                <span class="mini-live" id="polar-status-label">Offline</span>
+              </div>
+              <div class="bpm">
+                <strong id="hr-value">Unavailable</strong>
+                <span>BPM</span>
+                <small id="hr-delta"></small>
+              </div>
+              <div class="bio-footer">
+                <span id="polar-contact">Contact unknown</span>
+                <span id="sdnn-value">SDNN: Unavailable</span>
+              </div>
+              <div class="hrv-info" id="hrv-info">HRV: Unavailable</div>
+            </section>
+
+            <section class="card motion-card">
+              <div class="card-heading">
+                <div>
+                  <h3>Motion &amp; balance</h3>
+                  <p>6-axis IMU telemetry</p>
+                </div>
+                <span class="mini-live" id="imu-status-label">Offline</span>
+              </div>
+              <div class="imu-grid">
+                <div><span>PITCH</span><strong id="imu-pitch">Unavailable</strong></div>
+                <div><span>ROLL</span><strong id="imu-roll">Unavailable</strong></div>
+                <div><span>ACCEL MAG</span><strong id="imu-accel">Unavailable</strong></div>
+                <div><span>GYRO MAG</span><strong id="imu-gyro">Unavailable</strong></div>
+                <div><span>JERK</span><strong id="imu-jerk">Unavailable</strong></div>
+                <div><span>AX / AY / AZ</span><strong id="imu-axes">Unavailable</strong></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div class="alerts" id="alerts-box" role="status" hidden></div>
+
+        <div class="bottom-grid">
+          <section class="card timeline-card">
+            <div class="card-heading">
+              <div>
+                <h3>Score &amp; heart rate · last 60s</h3>
+                <p>Live WebSocket history (up to 300 samples)</p>
+              </div>
+              <div class="chart-key">
+                <span><i class="dot-score"></i>Score</span>
+                <span><i class="dot-hr"></i>Heart rate</span>
+              </div>
+            </div>
+            <div class="chart-shell">
+              <div class="chart-axis"><span>140</span><span>70</span><span>0</span></div>
+              <svg id="timeline-svg" class="timeline" viewBox="0 0 600 125" preserveAspectRatio="none" role="img" aria-label="Score and heart rate history">
+                <g stroke="#ececf0" stroke-dasharray="4 5">
+                  <path d="M0 20H600" />
+                  <path d="M0 50H600" />
+                  <path d="M0 80H600" />
+                  <path d="M0 110H600" />
+                </g>
+                <polyline id="line-score" fill="none" stroke="#9ac438" stroke-width="2.5" vector-effect="non-scaling-stroke" />
+                <polyline id="line-hr" fill="none" stroke="#8a74c4" stroke-width="2" vector-effect="non-scaling-stroke" />
+              </svg>
+            </div>
+          </section>
+
+          <section class="card state-probs-card">
+            <div class="card-heading">
+              <div>
+                <h3>Phase 2 state probabilities</h3>
+                <p>Experimental window distribution</p>
+              </div>
+            </div>
+            <div id="state-probs-list" class="state-probs-list"></div>
+          </section>
+        </div>
+
+        <!-- Session Recorder -->
+        <section class="card recorder" id="recorder">
+          <div class="card-heading">
+            <div>
+              <h3 id="recorder-title">Session recording</h3>
+              <p id="recorder-subtitle">Capture synchronized snapshots to disk and generate end-of-trip scorecards.</p>
+            </div>
+            <span class="pill muted" id="recorder-pill">READY</span>
+          </div>
+
+          <div class="record-controls">
+            <label>Driver ID
+              <input id="input-driver" type="text" placeholder="e.g. driver-01" maxlength="200" />
+            </label>
+            <label>Session notes
+              <input id="input-notes" type="text" placeholder="Optional context for this run" maxlength="4000" />
+            </label>
+            <button class="button primary" id="btn-session-toggle">Start recording</button>
+          </div>
+
+          <div class="marker-bar">
+            <span>MANUAL LABELS</span>
+            <button class="marker" data-marker="calm" disabled>Calm</button>
+            <button class="marker" data-marker="drowsy" disabled>Drowsy</button>
+            <button class="marker" data-marker="distracted" disabled>Distracted</button>
+            <button class="marker" data-marker="stressed" disabled>Stressed</button>
+            <input id="input-custom-label" type="text" placeholder="Custom label" maxlength="100" disabled />
+            <input id="input-marker-note" type="text" placeholder="Optional marker note" maxlength="4000" disabled />
+            <button class="button secondary" id="btn-custom-marker" disabled>Add label</button>
+          </div>
+        </section>
+      </section>
+
+      <!-- TRIP HISTORY VIEW -->
+      <section id="view-history" hidden>
+        <div class="section-title">
+          <h2>Trip history <span class="count-tag" id="sessions-count">0</span></h2>
+          <button class="button secondary" id="btn-refresh-sessions">Refresh</button>
+        </div>
+        <div id="sessions-container" class="card session-list"></div>
+      </section>
+
+      <!-- SETTINGS VIEW -->
+      <section id="view-settings" hidden>
+        <div class="settings-grid">
+          <div class="card">
+            <h2>Backend &amp; connection</h2>
+            <p class="subtitle">Configured endpoints and live health snapshot.</p>
+            <div class="setting-row"><span>Backend URL</span><code id="cfg-api-url">http://127.0.0.1:8000</code></div>
+            <div class="setting-row"><span>WebSocket URL</span><code id="cfg-ws-url">ws://127.0.0.1:8000/ws/live</code></div>
+            <div class="setting-row"><span>API Docs</span><a href="http://127.0.0.1:8000/docs" target="_blank" rel="noreferrer">http://127.0.0.1:8000/docs</a></div>
+            <div class="setting-row"><span>Simulation enabled</span><b id="cfg-sim">Unknown</b></div>
+            <div class="setting-row"><span>Transport</span><b id="cfg-transport">Unknown</b></div>
+          </div>
+          <div class="card">
+            <h2>Phase 2 analyzer</h2>
+            <p class="subtitle">Experimental driver-state analyzer controls.</p>
+            <div class="setting-row"><span>Active mode</span><b id="cfg-model-mode">Unknown</b></div>
+            <div class="setting-row"><span>Model loaded</span><b id="cfg-model-loaded">Unknown</b></div>
+            <div class="setting-row"><span>Adaptive baseline samples</span><b id="cfg-baseline-samples">0</b></div>
+            <div class="control-buttons">
+              <button class="button secondary" id="btn-settings-reset">Reset baseline</button>
+              <button class="button secondary" id="btn-settings-reload">Reload model</button>
+              <button class="button secondary" id="btn-settings-refresh">Refresh status</button>
+            </div>
+            <p class="setting-note" id="cfg-model-error"></p>
+            <p class="setting-note">Scores and classifications are experimental engineering outputs, not validated assessments of attention, fatigue, or driving fitness.</p>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <span>DrivePulse · Demo Dashboard</span>
+        <span>DEMO — simulated sensors · Scores are experimental</span>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Scorecard Modal -->
+  <dialog id="scorecard-dialog" class="scorecard-dialog">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">END-OF-TRIP SCORECARD · EXPERIMENTAL</p>
+        <h2 id="sc-title">Driver scorecard</h2>
+      </div>
+      <button class="icon-button" id="sc-close" aria-label="Close scorecard">✕</button>
+    </div>
+    <div id="sc-body"></div>
+    <div class="modal-actions">
+      <button class="button secondary" id="sc-csv">Download CSV</button>
+      <button class="button secondary" id="sc-jsonl">Download JSONL</button>
+      <button class="button primary" id="sc-json">Download Scorecard JSON</button>
+    </div>
+  </dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>

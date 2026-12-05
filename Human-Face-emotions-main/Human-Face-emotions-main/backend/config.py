@@ -1,0 +1,38 @@
+"""Environment configuration; legacy ML dependencies are optional for simulation."""
+import os
+from pathlib import Path
+from pydantic import BaseModel, Field
+
+ROOT = Path(__file__).resolve().parents[1]
+
+class Settings(BaseModel):
+    simulate: bool = False
+    camera_enabled: bool = True
+    camera_index: int = 0
+    vision_fps: float = Field(15, gt=0, le=60)
+    tick_hz: float = Field(10, gt=0, le=50)
+    buffer_seconds: float = Field(60, gt=0)
+    stale_seconds: float = Field(3, gt=0)
+    hrv_seconds: float = Field(60, gt=0)
+    transport: str = Field('serial', pattern='^(serial|udp|websocket)$')
+    serial_port: str = '/dev/ttyACM0'
+    serial_baud: int = Field(115200, gt=0)
+    udp_host: str = '0.0.0.0'
+    udp_port: int = Field(8766, ge=1, le=65535)
+    websocket_url: str = 'ws://192.168.1.50:81'
+    sessions_dir: Path = ROOT / 'sessions'
+    model_path: Path = ROOT / 'model.h5'
+    cascade_path: Path = ROOT / 'HaarcascadeclassifierCascadeClassifier.xml'
+    enable_phase2: bool = True
+    phase2_window_seconds: float = Field(5.0, gt=0)
+    phase2_model_path: Path = ROOT / 'backend' / 'models' / 'driver_behavior_model.joblib'
+    cors_origins: list[str] = ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:5173']
+
+    @classmethod
+    def from_env(cls):
+        values = {}
+        for name in cls.model_fields:
+            key = 'SIMULATE_HARDWARE' if name == 'simulate' else name.upper()
+            if key in os.environ:
+                values[name] = [v.strip() for v in os.environ[key].split(',') if v.strip()] if name == 'cors_origins' else os.environ[key]
+        return cls(**values)
