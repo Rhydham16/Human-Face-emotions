@@ -21,6 +21,7 @@ sessions/*
 firmware/esp32_s3_hub/.pio/
 backend/models/*.joblib
 backend/models/*.metadata.json
+backend/.env
 .coverage
 htmlcov/
 

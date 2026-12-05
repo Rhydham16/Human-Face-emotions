@@ -1,4 +1,5 @@
 import asyncio
+import sys
 import threading
 import time
 
@@ -17,10 +18,13 @@ class Vision:
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
         self.thread = None
+        self._model = None
+        self._cascade = None
 
     def start(self, loop):
         if not self.settings.camera_enabled or self.settings.simulate:
             return
+        self.stop_event.clear()
         self.thread = threading.Thread(target=self.worker, args=(loop,), daemon=True)
         self.thread.start()
 
@@ -29,13 +33,19 @@ class Vision:
         try:
             import cv2
             import numpy as np
-            from keras.models import load_model
-            model = load_model(str(self.settings.model_path), compile=False)
-            cascade = cv2.CascadeClassifier(str(self.settings.cascade_path))
-            if cascade.empty():
-                raise RuntimeError('Could not load face cascade')
+            if self._model is None or self._cascade is None:
+                from keras.models import load_model
+                self._model = load_model(str(self.settings.model_path), compile=False)
+                cascade = cv2.CascadeClassifier(str(self.settings.cascade_path))
+                if cascade.empty():
+                    raise RuntimeError('Could not load face cascade')
+                self._cascade = cascade
+            model, cascade = self._model, self._cascade
             self.status['model'] = True
-            cap = cv2.VideoCapture(self.settings.camera_index)
+            cap = cv2.VideoCapture(self.settings.camera_index, cv2.CAP_DSHOW) if sys.platform == 'win32' else cv2.VideoCapture(self.settings.camera_index)
+            if not cap.isOpened() and sys.platform == 'win32':
+                cap.release()
+                cap = cv2.VideoCapture(self.settings.camera_index)
             while not self.stop_event.is_set():
                 started = time.monotonic()
                 ok, frame = cap.read()
@@ -85,6 +95,10 @@ class Vision:
         self.stop_event.set()
         if self.thread:
             await asyncio.to_thread(self.thread.join, 5)
+            self.thread = None
+        with self.lock:
+            self.frames = (None, None)
+        self.status = {'camera': False, 'model': False, 'error': None}
 
     async def frames_stream(self, overlay=True):
         while not self.stop_event.is_set():

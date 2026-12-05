@@ -21,7 +21,37 @@ def matches_name(name, role, side='auto'):
     if role == 'watch':
         return name in ({'esp32 watch', 'esp32 watch right', 'esp32 watch left'}
                         if side == 'auto' else {f'esp32 watch {side}'})
-    return name == 'polar verity' or name.startswith('polar verity ')
+    return name in {'polar verity', 'polar sense'} or name.startswith(('polar verity ', 'polar sense '))
+
+
+async def scan_ble_devices(timeout=4.0, watch_side='auto'):
+    """Scan nearby BLE peripherals and tag recognized ESP32 Watch / Polar Verity devices."""
+    try:
+        from bleak import BleakScanner
+        discovered = await BleakScanner.discover(timeout=timeout, return_adv=True)
+    except Exception as exc:
+        return {'devices': [], 'bluetooth_available': False, 'error': str(exc)}
+
+    devices = []
+    for entry in discovered.values():
+        device, adv = entry if isinstance(entry, tuple) else (entry, None)
+        name = (getattr(adv, 'local_name', None) or device.name or '').strip()
+        role = (
+            'watch' if matches_name(name, 'watch', watch_side)
+            else ('polar' if matches_name(name, 'polar') else None)
+        )
+        if not name and role is None:
+            continue
+        rssi = getattr(adv, 'rssi', None)
+        devices.append({
+            'name': name or device.address,
+            'address': device.address,
+            'rssi': rssi if isinstance(rssi, int) else None,
+            'role': role,
+        })
+
+    devices.sort(key=lambda d: (0 if d['role'] else 1, -(d['rssi'] if d['rssi'] is not None else -999), d['name']))
+    return {'devices': devices, 'bluetooth_available': True, 'error': None}
 
 
 def parse_watch(data, settings, now_ms):
@@ -93,7 +123,8 @@ class BLESensors:
         self.watch_time = self.polar_time = None
         self.polar = {'connected': False}
         self.scan_lock = None
-        self.devices = {role: dict(connected=False, name=None, address=None, error=None)
+        self.ble_lock = None
+        self.devices = {role: dict(connected=False, name=None, address=None, error=None, packets=0)
                         for role in ('watch', 'polar')}
         telemetry.status['devices'] = self.devices
 
@@ -101,9 +132,14 @@ class BLESensors:
         now = time.monotonic()
         watch_live = self.watch_time is not None and now - self.watch_time < self.settings.stale_seconds
         polar_live = self.polar_time is not None and now - self.polar_time < self.settings.stale_seconds
-        polar = dict(self.polar) if polar_live else {'connected': False}
+        polar_ble_open = bool(self.devices['polar'].get('connected'))
         if polar_live:
+            polar = dict(self.polar)
             polar['measurement_age_ms'] = int((now - self.polar_time) * 1000)
+        elif polar_ble_open:
+            polar = {'connected': True, 'hr_bpm': None, 'rr_intervals_ms': [], 'contact': False, 'measurement_age_ms': None}
+        else:
+            polar = {'connected': False}
         # Do not replay an IMU sample on HR notifications: this would corrupt jerk.
         self.telemetry.accept(json.dumps(dict(esp_timestamp_ms=self.stamp,
                                               imu=self.imu if watch_live else None, polar=polar)))
@@ -114,12 +150,14 @@ class BLESensors:
             if role == 'watch':
                 self.stamp, self.imu = parse_watch(data, self.settings, int(time.monotonic() * 1000))
                 self.watch_time = time.monotonic()
+                self.devices['watch']['packets'] = self.devices['watch'].get('packets', 0) + 1
                 self.publish()
             else:
                 polar = parse_hr(data)
                 # Preserve every beat until the next watch packet, bounded by schema.
                 polar['rr_intervals_ms'] = (self.polar.get('rr_intervals_ms', []) + polar['rr_intervals_ms'])[-128:]
                 self.polar, self.polar_time = polar, time.monotonic()
+                self.devices['polar']['packets'] = self.devices['polar'].get('packets', 0) + 1
                 if self.watch_time is None or self.polar_time - self.watch_time >= self.settings.stale_seconds:
                     self.publish()
             self.devices[role]['error'] = None
@@ -129,30 +167,42 @@ class BLESensors:
 
     async def connect(self, role):
         from bleak import BleakClient, BleakScanner
-        if self.scan_lock is None:
-            self.scan_lock = asyncio.Lock()
+        if self.ble_lock is None:
+            self.ble_lock = asyncio.Lock()
+            self.scan_lock = self.ble_lock
         state = self.devices[role]
         address = getattr(self.settings, f'{role}_address')
         while True:
+            disconnected = asyncio.Event()
+            locked = False
             try:
-                async with self.scan_lock:
-                    device = await BleakScanner.find_device_by_filter(
-                        lambda d, a: (d.address.casefold() == address.casefold()) if address else
-                        matches_name(a.local_name or d.name, role, self.settings.watch_side), timeout=8)
+                await self.ble_lock.acquire()
+                locked = True
+                device = await BleakScanner.find_device_by_filter(
+                    lambda d, a: (d.address.casefold() == address.casefold()) if address else
+                    matches_name(a.local_name or d.name, role, self.settings.watch_side), timeout=8)
                 if device is None:
                     raise RuntimeError(f'{role} not found; turn on Bluetooth and sensor broadcasting')
                 state.update(name=device.name, address=device.address)
-                async with BleakClient(device) as client:
+                try:
+                    client = BleakClient(device, disconnected_callback=lambda _: disconnected.set(), timeout=15.0)
+                except TypeError:
+                    client = BleakClient(device)
+                async with client:
                     await client.start_notify(WATCH_UUID if role == 'watch' else HR_UUID,
                                               lambda _, data: self.notification(role, data))
                     state.update(connected=True, error=None)
-                    while client.is_connected:
+                    self.ble_lock.release()
+                    locked = False
+                    while client.is_connected and not disconnected.is_set():
                         await asyncio.sleep(.25)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 state['error'] = str(exc)
             finally:
+                if locked:
+                    self.ble_lock.release()
                 state['connected'] = False
                 if role == 'watch':
                     self.watch_time, self.imu = None, None

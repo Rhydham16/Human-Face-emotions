@@ -31,13 +31,27 @@ class Settings(BaseModel):
     enable_phase2: bool = True
     phase2_window_seconds: float = Field(5.0, gt=0)
     phase2_model_path: Path = ROOT / 'backend' / 'models' / 'driver_behavior_model.joblib'
-    cors_origins: list[str] = ['http://localhost:3000', 'http://localhost:5173']
+    cors_origins: list[str] = ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:5173']
+    groq_api_key: str = ''
+    groq_model: str = 'openai/gpt-oss-120b'
 
     @classmethod
     def from_env(cls):
+        env_file = ROOT / 'backend' / '.env'
+        file_env = {}
+        if env_file.is_file():
+            for line in env_file.read_text(encoding='utf-8').splitlines():
+                line = line.strip()
+                if not line or line.startswith('#') or '=' not in line:
+                    continue
+                k, v = line.split('=', 1)
+                file_env[k.strip()] = v.strip().strip('"').strip("'")
         values = {}
         for name in cls.model_fields:
             key = 'SIMULATE_HARDWARE' if name == 'simulate' else name.upper()
-            if key in os.environ:
-                values[name] = [v.strip() for v in os.environ[key].split(',') if v.strip()] if name == 'cors_origins' else os.environ[key]
+            raw = os.environ.get(key)
+            if raw is None and key in ('GROQ_API_KEY', 'GROQ_MODEL'):
+                raw = file_env.get(key)
+            if raw is not None:
+                values[name] = [v.strip() for v in raw.split(',') if v.strip()] if name == 'cors_origins' else raw
         return cls(**values)

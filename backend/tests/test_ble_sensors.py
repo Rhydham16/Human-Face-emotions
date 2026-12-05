@@ -20,6 +20,8 @@ def test_role_and_side_selection():
     assert not matches_name('ESP32 Watch Left', 'watch', 'right')
     assert not matches_name('ESP32 Watch Right extra', 'watch')
     assert matches_name('Polar Verity Sense ABC123', 'polar')
+    assert matches_name('Polar Sense 12273539', 'polar')
+    assert matches_name('Polar Sense', 'polar')
     assert not matches_name('Polar H10', 'polar')
     assert not matches_name('Polar Verity Sense', 'watch')
 
@@ -142,3 +144,104 @@ def test_ble_health_does_not_mark_missing_watch_connected(tmp_path):
     assert not health['esp_connected']
     adapter.notification('watch', v2())
     assert aggregator.snapshot()['health']['imu_connected']
+
+
+def test_sensors_scan_and_pair_api(tmp_path, monkeypatch):
+    import sys
+    from fastapi.testclient import TestClient
+    from backend.app import create_app
+
+    class Scanner:
+        @staticmethod
+        async def discover(timeout=4.0, return_adv=True):
+            return {
+                'w1': (SimpleNamespace(name='ESP32 Watch Right', address='AA:BB:CC:00:00:01'),
+                       SimpleNamespace(local_name='ESP32 Watch Right', rssi=-55)),
+                'p1': (SimpleNamespace(name='Polar Verity Sense 123', address='AA:BB:CC:00:00:02'),
+                       SimpleNamespace(local_name='Polar Verity Sense 123', rssi=-62)),
+                'o1': (SimpleNamespace(name='', address='AA:BB:CC:00:00:03'),
+                       SimpleNamespace(local_name='', rssi=-80)),
+            }
+
+        @staticmethod
+        async def find_device_by_filter(predicate, timeout):
+            await asyncio.sleep(.05)
+            return None
+
+    class Client:
+        def __init__(self, device):
+            self.is_connected = False
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            pass
+
+    monkeypatch.setitem(sys.modules, 'bleak', SimpleNamespace(BleakClient=Client, BleakScanner=Scanner))
+    app = create_app(Settings(simulate=True, camera_enabled=False, sessions_dir=tmp_path))
+    with TestClient(app) as client:
+        st = client.get('/sensors/status').json()
+        assert st['simulate'] is True
+        assert st['transport'] == 'simulation'
+
+        scan = client.get('/sensors/scan').json()
+        assert scan['bluetooth_available'] is True
+        assert [d['role'] for d in scan['devices']] == ['watch', 'polar']
+        assert scan['devices'][0]['address'] == 'AA:BB:CC:00:00:01'
+
+        paired = client.post('/sensors/pair', json={
+            'mode': 'ble',
+            'watch_address': 'AA:BB:CC:00:00:01',
+            'polar_address': 'AA:BB:CC:00:00:02',
+            'watch_side': 'right',
+            'camera_enabled': False,
+        }).json()
+        assert paired['simulate'] is False
+        assert paired['transport'] == 'ble'
+        assert paired['watch_address'] == 'AA:BB:CC:00:00:01'
+        assert paired['polar_address'] == 'AA:BB:CC:00:00:02'
+        assert paired['watch_side'] == 'right'
+
+        back = client.post('/sensors/pair', json={'mode': 'simulation'}).json()
+        assert back['simulate'] is True
+        assert back['transport'] == 'simulation'
+
+
+def test_smart_analysis_generation_and_persistence(tmp_path, monkeypatch):
+    import json
+    from fastapi.testclient import TestClient
+    from backend.app import create_app
+
+    class FakeResp:
+        status_code = 200
+        def json(self):
+            return {
+                'model': 'openai/gpt-oss-120b',
+                'choices': [{'message': {'content': json.dumps({
+                    'headline': 'Steady simulated drive',
+                    'summary': 'Driver maintained calm state across all samples.',
+                    'driving_insights': ['Overall score 96.0'],
+                    'risk_findings': ['No risk events flagged'],
+                    'recommendations': ['Keep steady posture'],
+                    'confidence_note': 'Experimental output.',
+                })}}],
+            }
+
+    monkeypatch.setattr('backend.services.smart_analysis.httpx.post', lambda *a, **kw: FakeResp())
+    app = create_app(Settings(simulate=True, sessions_dir=tmp_path, tick_hz=25, groq_api_key='test-key'))
+    with TestClient(app) as client:
+        sid = client.post('/session/start', json={'driver_id': 'drv-1'}).json()['session_id']
+        import time
+        time.sleep(0.25)
+        client.post('/session/stop')
+        assert client.get(f'/sessions/{sid}/smart-analysis').status_code == 404
+        res = client.post(f'/sessions/{sid}/smart-analysis')
+        assert res.status_code == 200
+        body = res.json()
+        assert body['provider'] == 'groq'
+        assert body['headline'] == 'Steady simulated drive'
+        assert (tmp_path / sid / 'smart_analysis.json').is_file()
+        cached = client.get(f'/sessions/{sid}/smart-analysis')
+        assert cached.status_code == 200
+        assert cached.json()['headline'] == 'Steady simulated drive'
+        sessions = client.get('/sessions').json()
+        assert sessions[0]['has_smart_analysis'] is True

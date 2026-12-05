@@ -21,6 +21,12 @@ class Aggregator:
     def set_vision(self, value):
         self.vision, self.vision_time = value, time.monotonic()
 
+    def reset_sensors(self):
+        self.vision = empty_vision()
+        self.telemetry = {'esp_timestamp_ms': None, 'imu': None, 'polar': None}
+        self.vision_time = self.telemetry_time = None
+        self.pending_events.clear()
+
     def set_telemetry(self, value):
         self.telemetry, self.telemetry_time = value, time.monotonic()
         if len(self.pending_events) == self.pending_events.maxlen:
