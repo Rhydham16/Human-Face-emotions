@@ -37,7 +37,8 @@ class Aggregator:
         polar_live = bool(connected and polar and polar['connected'] and (polar_age is None or polar_age+ta<self.settings.stale_seconds*1000))
         return dict(host_timestamp_ms=int(time.time()*1000),**copy.deepcopy(self.telemetry),
             vision=copy.deepcopy(self.vision),health=dict(vision_stale=va is None or va>self.settings.stale_seconds*1000,
-            imu_connected=connected and self.telemetry['imu'] is not None,esp_connected=connected,polar_connected=polar_live,
+            imu_connected=connected and self.telemetry['imu'] is not None,
+            esp_connected=connected and (self.settings.simulate or getattr(self.settings, 'transport', 'serial') != 'ble' or self.telemetry['imu'] is not None),polar_connected=polar_live,
             vision_age_ms=va,telemetry_age_ms=ta,simulation=self.settings.simulate,dropped_events=self.dropped_events),session=self.storage.info())
 
     async def run(self):
