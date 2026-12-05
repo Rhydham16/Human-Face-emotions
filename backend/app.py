@@ -110,7 +110,6 @@ def create_app(settings=None, analyzer=None):
             old_task = app.state.telemetry_task
             old_task.cancel()
             await asyncio.gather(old_task, return_exceptions=True)
-            await app.state.vision.stop()
 
             settings.simulate = body.mode == 'simulation'
             if body.mode == 'ble':
@@ -128,15 +127,20 @@ def create_app(settings=None, analyzer=None):
             if body.camera_enabled is not None:
                 settings.camera_enabled = body.camera_enabled
 
+            keep_vision = not settings.simulate and settings.camera_enabled and app.state.vision.thread and app.state.vision.thread.is_alive()
+            if not keep_vision:
+                await app.state.vision.stop()
+
             app.state.aggregator.reset_sensors()
             new_telemetry = Telemetry(settings, app.state.aggregator.set_telemetry)
             app.state.telemetry = new_telemetry
             if not settings.simulate and settings.transport == 'ble':
                 new_telemetry.status['devices'] = {
-                    role: dict(connected=False, name=None, address=None, error=None)
+                    role: dict(connected=False, name=None, address=None, error=None, packets=0)
                     for role in ('watch', 'polar')
                 }
-            app.state.vision.start(asyncio.get_running_loop())
+            if not keep_vision:
+                app.state.vision.start(asyncio.get_running_loop())
             app.state.telemetry_task = asyncio.create_task(new_telemetry.run())
             return sensors_status_payload()
 

@@ -8,6 +8,7 @@ import json
 import math
 import re
 import struct
+import sys
 import time
 
 from .telemetry import IMU, Polar
@@ -131,8 +132,9 @@ class BLESensors:
     def publish(self):
         now = time.monotonic()
         watch_live = self.watch_time is not None and now - self.watch_time < self.settings.stale_seconds
-        polar_live = self.polar_time is not None and now - self.polar_time < self.settings.stale_seconds
         polar_ble_open = bool(self.devices['polar'].get('connected'))
+        polar_hold = max(self.settings.stale_seconds, 10.0) if polar_ble_open else self.settings.stale_seconds
+        polar_live = self.polar_time is not None and now - self.polar_time < polar_hold
         if polar_live:
             polar = dict(self.polar)
             polar['measurement_age_ms'] = int((now - self.polar_time) * 1000)
@@ -185,13 +187,18 @@ class BLESensors:
                     raise RuntimeError(f'{role} not found; turn on Bluetooth and sensor broadcasting')
                 state.update(name=device.name, address=device.address)
                 try:
-                    client = BleakClient(device, disconnected_callback=lambda _: disconnected.set(), timeout=15.0)
+                    kwargs = {'disconnected_callback': lambda _: disconnected.set(), 'timeout': 15.0}
+                    if sys.platform == 'win32':
+                        kwargs['winrt'] = {'use_cached_services': False}
+                    client = BleakClient(device, **kwargs)
                 except TypeError:
                     client = BleakClient(device)
                 async with client:
                     await client.start_notify(WATCH_UUID if role == 'watch' else HR_UUID,
                                               lambda _, data: self.notification(role, data))
                     state.update(connected=True, error=None)
+                    if role == 'polar':
+                        self.publish()
                     self.ble_lock.release()
                     locked = False
                     while client.is_connected and not disconnected.is_set():
@@ -209,7 +216,7 @@ class BLESensors:
                     self.telemetry.features.previous = None
                 else:
                     self.polar_time, self.polar = None, {'connected': False}
-            await asyncio.sleep(1)
+            await asyncio.sleep(2.5)
 
     async def monitor(self):
         while True:

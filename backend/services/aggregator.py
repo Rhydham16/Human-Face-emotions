@@ -40,7 +40,8 @@ class Aggregator:
         connected = ta is not None and ta<self.settings.stale_seconds*1000
         polar = self.telemetry['polar']
         polar_age = polar.get('measurement_age_ms') if polar else None
-        polar_live = bool(connected and polar and polar['connected'] and (polar_age is None or polar_age+ta<self.settings.stale_seconds*1000))
+        polar_limit = max(self.settings.stale_seconds * 1000, 10000 if not self.settings.simulate and getattr(self.settings, 'transport', '') == 'ble' else 0)
+        polar_live = bool(connected and polar and polar['connected'] and (polar_age is None or polar_age+ta<polar_limit))
         return dict(host_timestamp_ms=int(time.time()*1000),**copy.deepcopy(self.telemetry),
             vision=copy.deepcopy(self.vision),health=dict(vision_stale=va is None or va>self.settings.stale_seconds*1000,
             imu_connected=connected and self.telemetry['imu'] is not None,
